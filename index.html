@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Class XII CBSE Gazette Analyser</title>
+        <script src="https://cdn.jsdelivr.net/npm/exceljs/dist/exceljs.min.js"></script>
+        <style>
+            * {
+                font-family: system-ui, sans-serif;
+            }
+            /* Hide the native input visually but keep it usable with the keyboard and screen readers.
+           Don't use display: none: that removes it from keyboard navigation. */
+            .file-input {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                opacity: 0;
+                overflow: hidden;
+            }
+
+            .file-label {
+                display: inline-flex;
+                align-items: center;
+                gap: 12px;
+                padding: 6px;
+                background-color: white;
+                border: 1px solid #d0d4da;
+                border-radius: 8px;
+                cursor: pointer;
+            }
+
+            .file-button,
+            #submit {
+                padding: 8px 14px;
+                border-radius: 6px;
+                outline: none;
+                border: none;
+                cursor: pointer;
+                font-size: 20px;
+                background: #1f4e79;
+                color: white;
+                font-weight: 600;
+            }
+
+            .file-label:hover .file-button {
+                background: #163a5a;
+            }
+
+            .file-name {
+                color: #555;
+                padding-right: 8px;
+            }
+
+            /* Show a focus ring when someone tabs to the hidden input */
+            .file-input:focus-visible + .file-label {
+                outline: 2px solid #1f4e79;
+                outline-offset: 2px;
+            }
+
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                align-items: center; /* vertical centre */
+                justify-content: center; /* horizontal centre */
+                background-color: blanchedalmond;
+            }
+
+            #container {
+                display: flex;
+                flex-direction: column;
+                align-items: center; /* centre each item inside */
+                text-align: center;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="container">
+            <h1>Class 12 CBSE Gazette Organiser</h1>
+            <input type="file" id="gazette" accept=".txt" class="file-input" />
+            <div>
+                <label for="gazette" class="file-label">
+                    <span class="file-button">Choose gazette file</span>
+                    <span class="file-name" id="file-name">No file chosen</span>
+                </label>
+                <button id="submit">Submit</button>
+            </div>
+        </div>
+    </body>
+    <script>
+        async function processGazette(text, filename) {
+            const lines = text.split(/\r?\n/);
+
+            // Each student record spans two lines: the roll-number/subjects line and the marks line.
+            // Blank lines and page headers break fixed 2-line chunking, so anchor on the roll number.
+            const pairs = [];
+            for (let i = 0; i < lines.length - 1; i++) {
+                if (/^\d{8}\s/.test(lines[i])) {
+                    pairs.push([lines[i], lines[i + 1]]);
+                    const first_record = pairs[0];
+                    i++;
+                }
+            }
+
+            // Split the first line of a record on whitespace, keeping the full name together.
+            // Names have 1–5 words, so the name is everything between the gender and the first
+            // 3-digit subject code.
+            function parseFirstLine(line) {
+                const tokens = line.trim().split(/\s+/);
+                let i = 0;
+                const roll = tokens[i++];
+                const gender = tokens[i++];
+
+                const nameParts = [];
+                while (i < tokens.length && !/^\d{3}$/.test(tokens[i]))
+                    nameParts.push(tokens[i++]);
+
+                const subjects = [];
+                while (i < tokens.length && /^\d{3}$/.test(tokens[i]))
+                    subjects.push(tokens[i++]);
+
+                const internalGrades = tokens.slice(i, i + 3);
+                i += 3;
+                // Result can be more than one word (e.g. "ESSENTIAL REPEAT"); any 3-digit codes
+                // after it are compartment subjects (only present when result is COMP).
+                const rest = tokens.slice(i);
+                const result = rest.filter((t) => !/^\d{3}$/.test(t)).join(" ");
+                const compSubjects = rest.filter((t) => /^\d{3}$/.test(t));
+
+                return {
+                    roll,
+                    gender,
+                    name: nameParts.join(" "),
+                    subjects,
+                    internalGrades,
+                    result,
+                    compSubjects,
+                };
+            }
+            // The second line is "marks grade" pairs, in the same order as the subject codes
+            // on the first line. Merge them into the record as one entry per subject.
+            function parseSecondLine(line, originalrecd) {
+                const tokens = line.trim().split(/\s+/).filter(Boolean);
+                const marks = originalrecd.subjects.map((code, k) => ({
+                    code,
+                    marks: Number(tokens[k * 2]),
+                    grade: tokens[k * 2 + 1],
+                }));
+                return { ...originalrecd, marks };
+            }
+
+            const firstRecords = pairs.map(([first]) => parseFirstLine(first));
+            const records = pairs.map(([first, second]) =>
+                parseSecondLine(second, parseFirstLine(first)),
+            );
+
+            console.log(firstRecords.length);
+            console.log(firstRecords[0]);
+            console.log(firstRecords.find((r) => r.name === "RITU"));
+            console.log(firstRecords.find((r) => r.result === "COMP"));
+
+            console.log(records.length);
+            console.log(records[0]);
+            console.log(records.find((r) => r.name === "RITU"));
+            console.log(records.find((r) => r.result === "COMP"));
+
+            const CODEMAP = {
+                301: "Eng Core",
+                "042": "Physics",
+                "043": "Chemistry",
+                "041": "Math Std",
+                "083": "Comp Sci",
+                "037": "Psychology",
+                "044": "Biology",
+                "030": "Economics",
+                "066": "Entrepreneurship",
+                "054": "Business Studies",
+                835: "Mass Media",
+            };
+            const CODEMAPBW = {
+                "Eng Core": "301",
+                Physics: "042",
+                Chemistry: "043",
+                "Math Std": "041",
+                "Comp Sci": "083",
+                Psychology: "037",
+                Biology: "044",
+                Economics: "030",
+                Entrepreneurship: "066",
+                "Business Studies": "054",
+                "Mass Media": "835",
+            };
+
+            const workbook = new ExcelJS.Workbook();
+            for (subject of Object.keys(CODEMAPBW)) {
+                const sheet = workbook.addWorksheet(subject);
+
+                sheet.columns = [
+                    { header: "Roll", key: "roll", width: 12 },
+                    { header: "Gender", key: "gender", width: 8 },
+                    { header: "Name", key: "name", width: 36 },
+                    {
+                        header: `${subject} (${CODEMAPBW[subject]})`,
+                        key: "eng",
+                        width: 10,
+                    },
+                ];
+
+                for (const r of records) {
+                    console.log("joey", r.name, subject, r.subjects);
+                    if (r.subjects.includes(CODEMAPBW[subject])) {
+                        const row = {
+                            roll: r.roll,
+                            gender: r.gender,
+                            name: r.name,
+                            eng: r.marks.filter(
+                                (m) => m.code == CODEMAPBW[subject],
+                            )[0]?.marks,
+                        };
+                        sheet.addRow(row);
+                    }
+                }
+
+                sheet.getRow(1).font = { bold: true };
+            }
+            const sheetHeaders = [
+                { header: "Roll", key: "roll", width: 12 },
+                { header: "Gender", key: "gender", width: 8 },
+                { header: "Name", key: "name", width: 36 },
+                {
+                    header: `Eng Core (301)`,
+                    key: "eng",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Physics (042)`,
+                    key: "phys",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Chemistry (043)`,
+                    key: "chem",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Math Std (041)`,
+                    key: "math",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Comp Sci (083)`,
+                    key: "cs",
+                    width: 12,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Psychology (037)`,
+                    key: "psyc",
+                    width: 13,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Biology (044)`,
+                    key: "bio",
+                    width: 13,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Economics (030)`,
+                    key: "econ",
+                    width: 13,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Entrepreneurship (066)`,
+                    key: "ent",
+                    width: 20,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Business (054)`,
+                    key: "bus",
+                    width: 15,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Mass Media (835)`,
+                    key: "mam",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Total`,
+                    key: "best5",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Percentage`,
+                    key: "pct",
+                    width: 11,
+                    style: {
+                        alignment: { horizontal: "center" },
+                        numFmt: "0.0%",
+                    },
+                },
+            ];
+
+            // Best of 5 = English Core (301) + the 4 highest of the other subjects.
+            // English can never be dropped. When a 6th subject (e.g. Mass Media 835) is taken,
+            // the lowest non-English subject is dropped. If that subject is below 33 it was a
+            // failed main subject that the 6th subject replaces.
+            // The official CBSE Result is kept as-is: it also depends on theory/practical
+            // pass marks, which this file does not show.
+            function bestOfFive(r) {
+                const english = r.marks.find((m) => m.code === "301");
+                const others = r.marks
+                    .filter((m) => m.code !== "301")
+                    .toSorted((a, b) => b.marks - a.marks);
+                const kept = others.slice(0, 4);
+                // const droppedMarks = others.slice(4);
+                const total =
+                    (english?.marks ?? 0) +
+                    kept.reduce((sum, m) => sum + m.marks, 0);
+                // const dropped = droppedMarks
+                //   .map((m) => `${CODEMAP[m.code]} (${m.code}): ${m.marks}${m.marks < 33 ? " – failed, replaced" : ""}`)
+                //   .join(", ");
+                return total;
+            }
+
+            const sheetRecords = records.map((r) => ({
+                roll: r.roll,
+                gender: r.gender,
+                name: r.name,
+                eng: r.marks.filter((m) => m.code == 301)[0]?.marks,
+                phys: r.marks.filter((m) => m.code == "042")[0]?.marks,
+                chem: r.marks.filter((m) => m.code == "043")[0]?.marks,
+                math: r.marks.filter((m) => m.code == "041")[0]?.marks,
+                cs: r.marks.filter((m) => m.code == "083")[0]?.marks,
+                psyc: r.marks.filter((m) => m.code == "037")[0]?.marks,
+                bio: r.marks.filter((m) => m.code == "044")[0]?.marks,
+                econ: r.marks.filter((m) => m.code == "030")[0]?.marks,
+                ent: r.marks.filter((m) => m.code == "066")[0]?.marks,
+                bus: r.marks.filter((m) => m.code == "054")[0]?.marks,
+                mam: r.marks.filter((m) => m.code == "835")[0]?.marks,
+                best5: bestOfFive(r),
+            }));
+
+            const KEY_TO_SHEET = {
+                eng: "Eng Core",
+                phys: "Physics",
+                chem: "Chemistry",
+                math: "Math Std",
+                cs: "Comp Sci",
+                psyc: "Psychology",
+                bio: "Biology",
+                econ: "Economics",
+                ent: "Entrepreneurship",
+                bus: "Business Studies",
+                mam: "Mass Media",
+            };
+
+            //   result: r.compSubjects.length ? `${r.result} (${r.compSubjects.join(", ")})` : r.result,
+            // }));
+
+            // Fills a sheet whose columns are already set. Works for any header list
+            // (full Result layout, science-only, humanities-only): column letters are looked up
+            // from the sheet instead of being hard-coded.
+            // Layout assumed: Eng Core first among the subjects, other subjects after it in one
+            // contiguous block, then Total (best5) and Percentage (pct).
+            // Each formula also stores its computed `result`, for programs that don't recalculate formulas.
+            function addRows(sheet, rows) {
+                const subjectKeys = sheet.columns
+                    .map((c) => c.key)
+                    .filter((k) => k in KEY_TO_SHEET);
+                const engCol = sheet.getColumn("eng").letter;
+                const otherKeys = subjectKeys.filter((k) => k !== "eng");
+                const firstOther = sheet.getColumn(otherKeys[0]).letter;
+                const lastOther = sheet.getColumn(
+                    otherKeys[otherKeys.length - 1],
+                ).letter;
+                const totalCol = sheet.getColumn("best5").letter;
+
+                for (const row of rows) {
+                    const added = sheet.addRow(row);
+                    const n = added.number;
+                    for (const key of subjectKeys) {
+                        added.getCell(key).value = {
+                            formula: `IFERROR(VLOOKUP($A${n},'${KEY_TO_SHEET[key]}'!$A:$D,4,FALSE),"")`,
+                            result: row[key] ?? "",
+                        };
+                    }
+
+                    added.getCell("best5").value = {
+                        formula: `${engCol}${n}+SUM(LARGE(${firstOther}${n}:${lastOther}${n},{1,2,3,4}))`,
+                        result: row.best5,
+                    };
+                    added.getCell("pct").value = {
+                        formula: `${totalCol}${n}/500`,
+                        result: row.best5 / 500,
+                    };
+                }
+                sheet.getRow(1).font = { bold: true };
+                sheet.getRow(1).alignment = { horizontal: "left" };
+            }
+
+            const resultSheet = workbook.addWorksheet("Result");
+            resultSheet.columns = sheetHeaders;
+            addRows(resultSheet, sheetRecords);
+
+            // Ranked by Best of 5 (the standard CBSE aggregate), ties broken by name.
+            const overallSheet = workbook.addWorksheet("Overall Rank");
+            overallSheet.columns = sheetHeaders;
+            const sortedSheetRecords = sheetRecords.toSorted(
+                (a, b) => b.best5 - a.best5 || a.name.localeCompare(b.name),
+            );
+            addRows(overallSheet, sortedSheetRecords);
+
+            const sciHeaders = [
+                { header: "Roll", key: "roll", width: 12 },
+                { header: "Gender", key: "gender", width: 8 },
+                { header: "Name", key: "name", width: 36 },
+                {
+                    header: `Eng Core (301)`,
+                    key: "eng",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Physics (042)`,
+                    key: "phys",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Chemistry (043)`,
+                    key: "chem",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Math Std (041)`,
+                    key: "math",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Comp Sci (083)`,
+                    key: "cs",
+                    width: 12,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Psychology (037)`,
+                    key: "psyc",
+                    width: 13,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Biology (044)`,
+                    key: "bio",
+                    width: 13,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Mass Media (835)`,
+                    key: "mam",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Total`,
+                    key: "best5",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Percentage`,
+                    key: "pct",
+                    width: 11,
+                    style: {
+                        alignment: { horizontal: "center" },
+                        numFmt: "0.0%",
+                    },
+                },
+            ];
+
+            const humHeaders = [
+                { header: "Roll", key: "roll", width: 12 },
+                { header: "Gender", key: "gender", width: 8 },
+                { header: "Name", key: "name", width: 36 },
+                {
+                    header: `Eng Core (301)`,
+                    key: "eng",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Math Std (041)`,
+                    key: "math",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Comp Sci (083)`,
+                    key: "cs",
+                    width: 12,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Psychology (037)`,
+                    key: "psyc",
+                    width: 13,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Economics (030)`,
+                    key: "econ",
+                    width: 13,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Business (054)`,
+                    key: "bus",
+                    width: 15,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Entrepreneurship (066)`,
+                    key: "ent",
+                    width: 20,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Mass Media (835)`,
+                    key: "mam",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Total`,
+                    key: "best5",
+                    width: 10,
+                    style: { alignment: { horizontal: "center" } },
+                },
+                {
+                    header: `Percentage`,
+                    key: "pct",
+                    width: 11,
+                    style: {
+                        alignment: { horizontal: "center" },
+                        numFmt: "0.0%",
+                    },
+                },
+            ];
+
+            // Science = takes both Physics and Chemistry; everyone else is Humanities.
+            // This matches how the school's own RANKING SCIENCE / RANKING HUM sheets split the class.
+            // Both rankings use Best of 5, ties broken by name (same order as Overall Rank).
+            const isScience = (row) =>
+                row.phys !== undefined && row.chem !== undefined;
+
+            const rankingSci = workbook.addWorksheet("Ranking Science");
+            rankingSci.columns = sciHeaders;
+            addRows(rankingSci, sortedSheetRecords.filter(isScience));
+
+            const rankingHum = workbook.addWorksheet("Ranking Humanities");
+            rankingHum.columns = humHeaders;
+            addRows(
+                rankingHum,
+                sortedSheetRecords.filter((row) => !isScience(row)),
+            );
+
+            const bands = [
+                { name: "90% and above", min: 90, max: Infinity },
+                { name: "80% to 90%", min: 80, max: 90 },
+                { name: "75% to 80%", min: 75, max: 80 },
+                { name: "60% to 75%", min: 60, max: 75 },
+                { name: "Below 60%", min: 0, max: 60 },
+            ];
+            for (const band of bands) {
+                const sheet = workbook.addWorksheet(band.name);
+                sheet.columns = sheetHeaders;
+                const inBand = sortedSheetRecords.filter((row) => {
+                    const pct = (row.best5 / 500) * 100;
+                    return pct >= band.min && pct < band.max;
+                });
+                addRows(sheet, inBand);
+            }
+
+            async function downloadWorkbook(workbook, filename) {
+                // 1. Get the .xlsx file as raw bytes (replaces writeFile, which needs Node's fs)
+                const buffer = await workbook.xlsx.writeBuffer();
+
+                // 2. Wrap the bytes in a Blob and tell the browser it's an Excel file
+                const blob = new Blob([buffer], {
+                    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                });
+
+                // 3. Create a temporary URL that points to the Blob
+                const url = URL.createObjectURL(blob);
+
+                // 4. Make a hidden link and click it to start the download
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+
+                // 5. Release the URL so the browser can free the memory
+                URL.revokeObjectURL(url);
+            }
+            await downloadWorkbook(workbook, "Result XII.xlsx");
+        }
+        document
+            .getElementById("gazette")
+            .addEventListener("change", (event) => {
+                const file = event.target.files[0];
+                document.getElementById("file-name").textContent = file
+                    ? file.name
+                    : "No file chosen";
+            });
+
+        document.getElementById("submit").onclick = async function () {
+            const file = document.getElementById("gazette").files[0];
+
+            if (!file) {
+                alert("Choose a .txt file first.");
+                return;
+            }
+            // the user cancelled
+
+            const text = await file.text(); // replaces fs.readFileSync("./31803.txt", "utf8")
+
+            await processGazette(text, file.name);
+        };
+    </script>
+</html>
